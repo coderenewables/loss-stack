@@ -1,0 +1,304 @@
+{
+  "schema": "energywakecalc.summary/1",
+  "tool": "EnergyWakeCalc",
+  "toolVersion": "0.0.1",
+  "pywakeVersion": "2.6.20",
+  "createdUtc": "2026-12-22T19:42:32Z",
+  "name": "Synthetic farm (energywake fixture)",
+  "period": {
+    "startUtc": "2020-02-01T00:00:00",
+    "endUtc": "2020-03-01T00:00:00",
+    "hours": 696,
+    "validHours": 690,
+    "missingHours": 6,
+    "missingStabilityHours": 3
+  },
+  "hoursPerYear": 8766.0,
+  "nTurbines": 9,
+  "capacityMW": 30.6,
+  "ratedMW": 3.4000000000000004,
+  "ratedMWNote": "Mixed fleet: 30.6 MW over 9 turbines (6 × 3.0 MW, 3 × 4.2 MW); ratedMW is the average, so nTurbines × ratedMW is the capacity.",
+  "grossGWh": 109.15973192879426,
+  "afterWakesGWh": 100.96054695797851,
+  "afterTsGWh": 94.05647310790144,
+  "byYear": [
+    {
+      "year": 2020,
+      "hours": 696,
+      "validHours": 690,
+      "complete": false,
+      "grossGWh": 109.15973192879426,
+      "afterWakesGWh": 100.96054695797851,
+      "afterTsGWh": 94.05647310790145
+    }
+  ],
+  "itemOrder": [
+    "wake_int",
+    "wake_ext",
+    "wake_fut",
+    "blockage",
+    "tp_hyst",
+    "cur_load",
+    "cur_grid",
+    "cur_env"
+  ],
+  "items": {
+    "wake_int": {
+      "L": 5.1806990032881695,
+      "s": 1.069234021337943,
+      "spread": 1.069234021337943,
+      "sFloor": 1.036139800657634,
+      "byModel": {
+        "niayifar": 4.155639365811636,
+        "turbopark": 6.289216193619884,
+        "noj": 5.097241450432987
+      },
+      "byYear": {},
+      "method": "Own turbines only (S1 vs S0); equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 20 % of L)."
+    },
+    "wake_ext": {
+      "L": 0.6657760005222113,
+      "s": 0.395190319193835,
+      "spread": 0.395190319193835,
+      "sFloor": 0.13315520010444226,
+      "byModel": {
+        "niayifar": 0.4016418110675879,
+        "turbopark": 1.1225537747336811,
+        "noj": 0.48149020099353956
+      },
+      "byYear": {},
+      "method": "S2 vs S1: 3 neighbouring turbines added as wake sources; equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 20 % of L)."
+    },
+    "wake_fut": {
+      "L": 1.755434184534388,
+      "s": 0.5598438721363272,
+      "spread": 0.5598438721363272,
+      "sFloor": 0.3510868369068776,
+      "byModel": {
+        "niayifar": 1.4203181988398317,
+        "turbopark": 2.4068830496319027,
+        "noj": 1.4550236624377377
+      },
+      "byYear": {},
+      "method": "S3 vs S2: 2 future turbines added as wake sources; equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 20 % of L)."
+    },
+    "blockage": {
+      "L": 0.0494832527344391,
+      "s": 0.00989665054688782,
+      "spread": 0.005121011986051829,
+      "sFloor": 0.00989665054688782,
+      "byModel": {
+        "niayifar": 0.04410814252553408,
+        "turbopark": 0.050124952162300396,
+        "noj": 0.05429448525323677
+      },
+      "byYear": {},
+      "method": "S4 vs S3: SelfSimilarityDeficit2020 with All2AllIterative, binned by direction, speed and TI class (D8); equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 20 % of L)."
+    },
+    "tp_hyst": {
+      "L": 0.0229087887489432,
+      "s": 0.0114543943744716,
+      "spread": 0.0004736417145714482,
+      "sFloor": 0.0114543943744716,
+      "byModel": {
+        "niayifar": 0.02252562278607373,
+        "turbopark": 0.02344245580373494,
+        "noj": 0.02277770865093398
+      },
+      "byYear": {},
+      "method": "tp_hyst vs blockage: high-wind hysteresis on the hourly free-stream speed (SYN-3.0MW-112: cut-out 25 m/s, restart 20 m/s, lag 1 h; SYN-4.2MW-136: cut-out 26 m/s, restart 22 m/s, lag 1 h), stops rerun with wakes, plus a within-hour estimate from TI (approximate); equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 50 % of L)."
+    },
+    "cur_load": {
+      "L": 2.547685150718837,
+      "s": 0.6369212876797092,
+      "spread": 0.0833195875869206,
+      "sFloor": 0.6369212876797092,
+      "byModel": {
+        "niayifar": 2.6058695034624546,
+        "turbopark": 2.4512981734395978,
+        "noj": 2.5825026568559895
+      },
+      "byYear": {},
+      "method": "cur_load vs tp_hyst, rules loads-T05-sw: stopped turbines parked, derated ones with momentum-theory Ct, wake recovery credited (S5); equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 25 % of L)."
+    },
+    "cur_grid": {
+      "L": 3.30771726538327,
+      "s": 0.8269293163458175,
+      "spread": 0.16718305381993934,
+      "sFloor": 0.8269293163458175,
+      "byModel": {
+        "niayifar": 3.387285712086374,
+        "turbopark": 3.1133597408579794,
+        "noj": 3.416376760354578
+      },
+      "byYear": {},
+      "method": "cur_grid vs cur_load: export limit 27 MW at an assumed electrical efficiency of 98 % (cap 27.551 MW at the turbine terminals; disclosed because LossStack applies electrical losses separately), turbines scaled pro rata, wakes unchanged; equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 25 % of L)."
+    },
+    "cur_env": {
+      "L": 1.1099662613994088,
+      "s": 0.2774915653498522,
+      "spread": 0.007570655971075248,
+      "sFloor": 0.2774915653498522,
+      "byModel": {
+        "niayifar": 1.1146802721950788,
+        "turbopark": 1.1140150639758817,
+        "noj": 1.1012475681234202
+      },
+      "byYear": {},
+      "method": "cur_env vs cur_grid, rules noise-night, bats-summer, shadow-T07: stopped turbines parked, derated ones with momentum-theory Ct, wake recovery credited (S5); equal-weight mean of 3 PyWake models over 690 valid hours; s = max(model spread, 25 % of L)."
+    }
+  },
+  "notModelled": [],
+  "models": {
+    "niayifar": {
+      "label": "Niayifar & Porté-Agel 2016",
+      "pywakeClass": "py_wake.literature.gaussian_models.Niayifar_PorteAgel_2016",
+      "parameters": {
+        "a": [
+          0.3837,
+          0.003678
+        ],
+        "ceps": 0.2,
+        "ct2a": "ct2a_mom1d",
+        "use_effective_ws": true,
+        "use_effective_ti": true,
+        "superposition": "LinearSum",
+        "turbulence": "CrespoHernandez(ct2a_mom1d, c=[0.73, 0.8325, 0.0325, -0.32], SqrMaxSum)",
+        "rotor_average": "GaussianOverlapAvgModel",
+        "distance": "py_wake.site.distance.StraightDistance(wind_direction='WD_i')",
+        "ti_floor": 0.02,
+        "power_ct": "energywake curves"
+      },
+      "grossGWh": 109.15973192879426,
+      "afterWakesGWh": 102.67790880639075,
+      "afterTsGWh": 95.51642666312733,
+      "L": {
+        "wake_int": 4.155639365811636,
+        "wake_ext": 0.4016418110675879,
+        "wake_fut": 1.4203181988398317,
+        "blockage": 0.04410814252553408,
+        "tp_hyst": 0.02252562278607373,
+        "cur_load": 2.6058695034624546,
+        "cur_grid": 3.387285712086374,
+        "cur_env": 1.1146802721950788
+      }
+    },
+    "turbopark": {
+      "label": "TurbOPark (Nygaard 2022)",
+      "pywakeClass": "py_wake.literature.turbopark.Nygaard_2022",
+      "parameters": {
+        "A": 0.04,
+        "ct2a": "ct2a_mom1d",
+        "ctlim": 0.96,
+        "deficit_reference": "receiving turbine's ambient speed (WS_jlk)",
+        "ground": "Mirror(SquaredSum)",
+        "superposition": "SquaredSum",
+        "rotor_average": "GaussianOverlapAvgModel",
+        "distance": "py_wake.site.distance.StraightDistance(wind_direction='WD_i')",
+        "ti_floor": 0.02,
+        "power_ct": "energywake curves"
+      },
+      "grossGWh": 109.15973192879426,
+      "afterWakesGWh": 98.66218205119709,
+      "afterTsGWh": 92.18686134738827,
+      "L": {
+        "wake_int": 6.289216193619884,
+        "wake_ext": 1.1225537747336811,
+        "wake_fut": 2.4068830496319027,
+        "blockage": 0.050124952162300396,
+        "tp_hyst": 0.02344245580373494,
+        "cur_load": 2.4512981734395978,
+        "cur_grid": 3.1133597408579794,
+        "cur_env": 1.1140150639758817
+      }
+    },
+    "noj": {
+      "label": "NOJ (Jensen 1983), k = 0.075",
+      "pywakeClass": "py_wake.literature.noj.Jensen_1983",
+      "parameters": {
+        "k": 0.075,
+        "ct2a": "ct2a_madsen",
+        "superposition": "SquaredSum",
+        "rotor_average": "AreaOverlapAvgModel",
+        "distance": "py_wake.site.distance.StraightDistance(wind_direction='WD_i')",
+        "ti_floor": 0.02,
+        "power_ct": "energywake curves"
+      },
+      "grossGWh": 109.15973192879426,
+      "afterWakesGWh": 101.54155001634766,
+      "afterTsGWh": 94.46613131318873,
+      "L": {
+        "wake_int": 5.097241450432987,
+        "wake_ext": 0.48149020099353956,
+        "wake_fut": 1.4550236624377377,
+        "blockage": 0.05429448525323677,
+        "tp_hyst": 0.02277770865093398,
+        "cur_load": 2.5825026568559895,
+        "cur_grid": 3.416376760354578,
+        "cur_env": 1.1012475681234202
+      }
+    },
+    "ensemble": {
+      "label": "Equal-weight mean of the three models",
+      "grossGWh": 109.15973192879426,
+      "afterWakesGWh": 100.96054695797851,
+      "afterTsGWh": 94.05647310790144,
+      "L": {
+        "wake_int": 5.1806990032881695,
+        "wake_ext": 0.6657760005222113,
+        "wake_fut": 1.755434184534388,
+        "blockage": 0.0494832527344391,
+        "tp_hyst": 0.0229087887489432,
+        "cur_load": 2.547685150718837,
+        "cur_grid": 3.30771726538327,
+        "cur_env": 1.1099662613994088
+      }
+    }
+  },
+  "tmy": null,
+  "files": {
+    "timeseries": "timeseries.nc",
+    "plantHourly": "plant_hourly.csv",
+    "report": "report.md",
+    "provenance": "provenance.json"
+  },
+  "inputs": {
+    "timeseries_points": {
+      "file": "timeseries_points_2020-02.nc",
+      "contract": "windwhisper.timeseries_points/1",
+      "sha256": "45b983c27884c7fbd4bcc38ead07fa58b9ea0553505cf51e2ca7df5cebe9e9a2"
+    },
+    "ti_table": {
+      "file": "ti_table.nc",
+      "contract": "gokaatru.ti_table/2",
+      "sha256": "a8ff93bbfd9e8d43701096f6ca33ef70385ea53879584cb3dcc5a004d66a4230"
+    },
+    "layout": {
+      "file": "layout.csv",
+      "contract": "energywake.layout/1",
+      "sha256": "cffef230742772dfc53b43f26cb06f7e52ba4ef8683c470914b9182f79e2ad3f"
+    },
+    "turbine:SYN-3.0MW-112.csv": {
+      "file": "SYN-3.0MW-112.csv",
+      "contract": "energywake.turbine/1",
+      "sha256": "20197ea976196e2266880cc3e8b73845591e65e683b9ce619404058f98fc48f1"
+    },
+    "turbine:SYN-4.2MW-136.csv": {
+      "file": "SYN-4.2MW-136.csv",
+      "contract": "energywake.turbine/1",
+      "sha256": "e43d02bf30a4de9f7c6338f3de7dcb86363c05b951e0fdbf15a1612c0b31bb3a"
+    },
+    "rules": {
+      "file": "rules.yaml",
+      "contract": "energywake.rules/1",
+      "sha256": "39f09c34a0606eedd5559587f7039940d2aabe1e0a26d885a6b9dafbb794d221"
+    }
+  },
+  "warnings": [
+    "6 of 696 hours have no input; they are left out of every mean and AEP, never filled",
+    "3 hours have no stability class; their TI is looked up in the neutral class 3",
+    "3937 of 6210 own turbine-hours (63.4 %) have an air density outside their type's density tables; the nearest table was used (clamped, not extrapolated)",
+    "SYN-4.2MW-136: the hysteresis cut-out 26 m/s is above the power curve's cut-out 25 m/s: between them the curve parks the turbine, which runs again below 25 m/s with no hysteresis delay",
+    "no typical year (tmy_8766.csv not written): no year has every hour of Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec (a typical year needs a complete month of each kind)"
+  ]
+}
