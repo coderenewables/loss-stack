@@ -84,4 +84,47 @@ for (const t of ['wind', 'solar']) {
   const back = LS.fromJson(W, JSON.parse(JSON.stringify(proj)), cur);
   near(LS.compute(W, back.state).net1, LS.compute(W, sn.state).net1, 'WattOdds project round trip');
 }
+// EnergyWakeCalc summary.json: gross, plant size and the eight wind items it models, as entered values
+{
+  const fs = require('fs'), path = require('path');
+  const o = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'energywakecalc.summary.json'), 'utf8'));
+  const cur = LS.defaultState(W, 'solar');
+  const res = LS.fromJson(W, JSON.stringify(o), cur);
+  ok(!res.error, 'EnergyWakeCalc summary loads');
+  const s = res.state;
+  ok(s.tech === 'wind' && s.name === o.name, 'EnergyWakeCalc: wind, project name');
+  near(s.wind.grossGWh, o.grossGWh, 'EnergyWakeCalc gross'); ok(s.wind.nTurbines === o.nTurbines, 'EnergyWakeCalc turbines');
+  near(s.wind.ratedMW, o.ratedMW, 'EnergyWakeCalc rating'); near(s.wind.nTurbines * s.wind.ratedMW, o.capacityMW, 'nTurbines × ratedMW is the capacity of a mixed fleet');
+  ok(o.itemOrder.every(id => s.items[id].mode === 'entered'), 'EnergyWakeCalc items entered');
+  o.itemOrder.forEach(id => {
+    const e = s.items[id].entered, it = o.items[id];
+    ok(e.L === it.L && e.s === it.s && e.iav === (it.iav || 0), `EnergyWakeCalc ${id} L, σ and iav unchanged`);
+  });
+  ok(s.items.av_wtg.mode === LS.defaultState(W, 'wind').items.av_wtg.mode, 'items it does not model keep their defaults');
+  ok(/8 wake and operating items/.test(res.note) && /mixed fleet: 30\.6 MW/.test(res.note), 'EnergyWakeCalc note');
+  // its items, multiplied out in LossStack's cascade, give its after-time-series energy
+  const r = LS.compute(W, s), mine = new Set(o.itemOrder);
+  const steps = r.steps1.filter(x => mine.has(x.id));
+  ok(steps.length === 8, 'all eight items in the cascade');
+  near(r.gross * steps.reduce((a, x) => a * (1 - x.L / 100), 1), o.afterTsGWh, 'gross × Π(1 − L) = afterTsGWh');
+  steps.forEach(x => near(x.s, o.items[x.id].s, `${x.id} σ as given`));
+  // and they carry over to a WattOdds project
+  const back = LS.fromJson(W, JSON.parse(JSON.stringify(LS.toWattOdds(W, s))), cur);
+  near(LS.compute(W, back.state).net1, r.net1, 'EnergyWakeCalc → WattOdds project round trip');
+  ok(o.itemOrder.every(id => back.state.items[id].mode === 'entered' && back.state.items[id].entered.L === o.items[id].L), 'entered items survive the round trip');
+
+  // iav (cur_grid, from two or more complete years) is carried; unknown, solar or broken items are ignored
+  const o2 = JSON.parse(JSON.stringify(o));
+  o2.items.cur_grid.iav = 0.226; o2.items.soiling = { L: 2, s: 1 }; o2.items.made_up = { L: 1, s: 1 }; o2.items.cur_env.L = null;
+  const s2 = LS.fromJson(W, o2, cur).state;
+  near(s2.items.cur_grid.entered.iav, 0.226, 'cur_grid iav');
+  ok(s2.items.soiling.mode === cur.items.soiling.mode && !s2.items.made_up, 'solar and unknown ids ignored');
+  ok(s2.items.cur_env.mode === cur.items.cur_env.mode, 'an item without a finite L is left as it was');
+  // a gross-only run sets gross and plant size and no items
+  const g = LS.fromJson(W, Object.assign({}, o, { items: {} }), cur);
+  ok(!g.error && /no loss items: it ran gross energy only/.test(g.note) && g.state.items.wake_int.mode === cur.items.wake_int.mode, 'gross-only summary');
+  ok(/schema energywakecalc\.summary\/2/.test(LS.fromJson(W, Object.assign({}, o, { schema: 'energywakecalc.summary/2' }), cur).error), 'other schema version refused');
+  ok(LS.fromJson(W, Object.assign({}, o, { grossGWh: 0 }), cur).error, 'no gross refused');
+  ok(LS.fromJson(W, Object.assign({}, o, { nTurbines: 0 }), cur).error, 'no turbines refused');
+}
 console.log(`engine: ${n} checks passed`);

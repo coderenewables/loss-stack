@@ -19,12 +19,15 @@ Live: [lossstack.coderenewables.com](https://lossstack.coderenewables.com) · Pa
 ```
 WindNudge / SolarNudge  ──JSON──▶  LossStack  ──project file──▶  WattOdds
  gross energy, clipping              plant losses                 resource + losses → P50…P99
+EnergyWakeCalc  ──summary.json──▶
+ gross, wake and operating losses
 ```
 
 | From | What LossStack reads |
 | --- | --- |
 | WindNudge JSON | Gross AEP per turbine (free-stream, before losses) × number of turbines, and the rated power. |
 | SolarNudge JSON | DC and AC capacity, GHI and plane-of-array irradiation, clipping loss from the time series (σ 25 % of the loss for sub-hourly data, 50 % for hourly, as in WattOdds) and soiling. |
+| EnergyWakeCalc `summary.json` | Gross AEP of the plant, number of turbines and rated power (capacity / turbines, so a mixed fleet keeps its capacity), and each wind item it modelled from its hourly time series (internal, neighbouring and future wakes, blockage, high-wind hysteresis, load, grid and environmental curtailment) as your own value: L and σ from the equal-weight mean of three PyWake wake models, and year-to-year variability for grid curtailment when there are two or more complete years. Items it did not model are left as they were. |
 | WattOdds project | Every loss item and how it was set. Gross energy is set in LossStack. |
 
 **To WattOdds:** *Download WattOdds project*, then *Import project file* in WattOdds. Each loss item keeps its value and its mode (described, generic, your own value or excluded), so WattOdds' evidence tiers carry over. For solar with gross from irradiation, WattOdds computes the same gross; otherwise the project carries LossStack's year-1 net as an entered P50. Resource, measurement and extrapolation start at WattOdds' defaults.
@@ -54,7 +57,7 @@ The sync stops with a message if WattOdds adds an option LossStack can't evaluat
 ## Tests
 
 ```sh
-node tests/engine.test.js                          # arithmetic, storage, degradation, bad input, suite files
+node tests/engine.test.js                          # arithmetic, storage, degradation, bad input, suite files, EnergyWakeCalc import
 node tests/parity.test.js ../renewables-uncertainty # exports projects and evaluates them with WattOdds' own engine
 npm i playwright && node tests/browser.js shots ../home-page   # Chromium: controls, bad input, phone, print, suite project
 ```

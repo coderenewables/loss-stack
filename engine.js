@@ -306,6 +306,24 @@ const LossStack = (() => {
       s.wind.grossGWh = g * s.wind.nTurbines;
       return { state: sanitize(W, s), note: `Gross set from WindNudge: ${g.toFixed(2)} GWh/yr per turbine × ${s.wind.nTurbines} turbines, free-stream with no wakes. Change the turbine count if needed.` };
     }
+    if (o.tool === 'EnergyWakeCalc') {
+      if (o.schema !== 'energywakecalc.summary/1') return { error: `This EnergyWakeCalc summary is ${o.schema ? `schema ${o.schema}` : 'missing its schema'}; LossStack reads energywakecalc.summary/1.` };
+      const s = base; s.tech = 'wind';
+      const g = num(o.grossGWh, 0), n = Math.round(num(o.nTurbines, 0)), r = Math.round(num(o.ratedMW, 0) * 1e6) / 1e6; // capacity / n, without float noise
+      if (!(g > 0 && n >= 1 && r > 0)) return { error: 'This EnergyWakeCalc summary has no gross energy, turbine count or rated power.' };
+      Object.assign(s.wind, { grossGWh: g, nTurbines: n, ratedMW: r });
+      if (o.name) s.name = String(o.name);
+      const wind = new Set(W.wind.map(d => d.id)), set = [];
+      Object.keys(o.items || {}).forEach(id => {
+        const it = o.items[id];
+        if (!wind.has(id) || !it || !Number.isFinite(it.L) || !Number.isFinite(it.s)) return; // an id LossStack does not know is ignored
+        s.items[id] = { mode: 'entered', choice: s.items[id].choice, entered: { L: it.L, s: it.s, iav: Number.isFinite(it.iav) ? it.iav : 0 } };
+        set.push(id);
+      });
+      const fleet = typeof o.ratedMWNote === 'string' && /^Mixed fleet/.test(o.ratedMWNote) ? ` (mixed fleet: ${(n * r).toFixed(1)} MW in all)` : '';
+      const items = set.length ? `, and ${set.length} wake and operating item${set.length === 1 ? '' : 's'} (${set.join(', ')}) as your own values from its time series` : ', and no loss items: it ran gross energy only';
+      return { state: sanitize(W, s), note: `Loaded from EnergyWakeCalc: gross ${g.toFixed(2)} GWh/yr for ${n} turbines × ${r.toFixed(2)} MW${fleet}${items}. Other items are left as they were.` };
+    }
     if (o.tool === 'SolarNudge' && o.system && o.base) {
       const s = base; s.tech = 'solar';
       const dc = num(o.system.dc_kwp, 0) / 1000, ac = num(o.system.ac_kw, 0) / 1000;
@@ -335,7 +353,7 @@ const LossStack = (() => {
       if (o.meta && o.meta.name) s.name = String(o.meta.name);
       return { state: sanitize(W, s), note: 'Loaded the loss items from the WattOdds project. Set the gross energy: WattOdds computes it from its own wind or irradiance inputs.' };
     }
-    return { error: 'LossStack reads its own files, WattOdds projects, and WindNudge or SolarNudge JSON. This file is none of those.' };
+    return { error: 'LossStack reads its own files, WattOdds projects, WindNudge or SolarNudge JSON, and EnergyWakeCalc summaries. This file is none of those.' };
   }
 
   return { Z, PLEVELS, ORDER, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, defById, itemsFor };
