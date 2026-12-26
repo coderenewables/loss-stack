@@ -40,6 +40,17 @@ try {
   const ice = json('r3.json').year1.items.find(x => x.id === 'env_icing');
   ok(r.status === 0 && ice.L === 3.3 && ice.source === 'entered' && !ice.default, 'settings are kept');
 
+  // uncertainty files, merged into the results and the project
+  const unc = ['gokaatru-mast-1', 'gokaatru-mast-2', 'windwhisper', 'energywakecalc'].map(f => path.join(__dirname, 'fixtures', `uncertainty-${f}.json`));
+  r = run(summary, ...unc.flatMap(f => ['--uncertainty', f]), '--out', 'r4.json', '--wattodds', 'w4.json');
+  const u = json('r4.json');
+  ok(r.status === 0 && u.uncertainty.terms.length === 8 && u.uncertainty.sensitivity.value === 1.45 && u.inputs.uncertainty.length === 4, `uncertainty: ${r.stderr}`);
+  run(summary, '--out', 'r5.json');
+  ok(u.average.sigma === json('r5.json').average.sigma && u.year1.netGWh === json('r5.json').year1.netGWh, 'losses are computed as before');
+  ok(json('w4.json').energy.sens === 1.45, 'the project has the factor');
+  const wrong = JSON.parse(fs.readFileSync(unc[2], 'utf8')); wrong.belongs_to.sha256 = 'f6'.repeat(32);
+  fs.writeFileSync(at('wrong.json'), JSON.stringify(wrong));
+
   // refusals: a message, the right code, and no output file
   fs.writeFileSync(at('bad.json'), '{}');
   for (const [args, code, msg] of [
@@ -49,6 +60,8 @@ try {
     [['--out', 'x.json'], 2, /one input file/],
     [[summary, '--out', 'x.json', '--years', '99'], 2, /--years must be/],
     [[summary, '--out', 'x.json', '--nope'], 2, /nope/],
+    [[summary, '--uncertainty', 'wrong.json', '--out', 'x.json'], 1, /does not belong to the loaded energy summary/],
+    [[summary, '--uncertainty', 's.json', '--out', 'x.json'], 1, /not an uncertainty file/],
     [['s.json', '--out', 's.json'], 2, /must all be different/],
   ]) {
     r = run(...args);

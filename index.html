@@ -292,14 +292,16 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-3); }
       <section>
         <h2>Load</h2>
         <div class="upload">
-          <label class="btn filebtn"><input id="file" type="file" accept=".json,application/json">Load a JSON file</label>
+          <label class="btn filebtn"><input id="file" type="file" accept=".json,application/json" multiple>Load JSON files</label>
           <button class="linkbtn" id="reset" type="button">Reset to WattOdds defaults</button>
         </div>
         <details style="margin-top:8px"><summary class="note" style="cursor:pointer">Paste JSON instead</summary>
-          <textarea id="paste" aria-label="Paste JSON" placeholder="Paste a WindNudge or SolarNudge export, an EnergyWakeCalc summary.json, a WattOdds project or a LossStack file"></textarea>
+          <textarea id="paste" aria-label="Paste JSON" placeholder="Paste a WindNudge or SolarNudge export, an EnergyWakeCalc summary.json, an uncertainty file, a WattOdds project or a LossStack file"></textarea>
           <button class="btn" id="pasteGo" type="button" style="margin-top:6px">Load pasted JSON</button>
         </details>
-        <p class="note" id="loadNote" style="margin-top:8px">Reads LossStack files, WattOdds projects, WindNudge or SolarNudge JSON, and EnergyWakeCalc summary.json. Your stack is kept in this browser.</p>
+        <p class="note" id="loadNote" style="margin-top:8px">Reads LossStack files, WattOdds projects, WindNudge or SolarNudge JSON, EnergyWakeCalc summary.json, and uncertainty files. Your stack is kept in this browser.</p>
+        <p class="note" id="uncNote" style="margin-top:8px" hidden></p>
+        <button class="linkbtn" id="uncClear" type="button" hidden>Remove uncertainty files</button>
       </section>
     </aside>
 
@@ -391,6 +393,7 @@ footer { margin-top: 28px; font-size: 0.8rem; color: var(--ink-3); }
 
 <script src="https://coderenewables.com/suite/v1/suite.js" defer onerror=""></script>
 <script src="wattodds-items.js"></script>
+<script src="uncertainty.js"></script>
 <script src="engine.js"></script>
 <script>
 (function(){
@@ -567,7 +570,10 @@ function update(){
   $("woNote").textContent=(state.tech==="solar"&&state.solar.grossMode!=="entered"
     ?"WattOdds will compute the same gross from DC capacity and irradiation, so its P50 matches "+gwh(r.netNoStore1)+" GWh/yr."
     :"The project carries a P50 of "+gwh(r.netNoStore1)+" GWh/yr (year 1"+(state.storage.enabled?", before storage":"")+").")
-    +" Resource, measurement and extrapolation start at WattOdds' defaults: set them there.";
+    +" "+uncText();
+  const uf=state.tech==="wind"&&state.uncertainty.length?LS.uncertainty.merge(state.uncertainty,state.timeseriesSha256).merged:null, un=$("uncNote");
+  un.hidden=$("uncClear").hidden=!uf;
+  if(uf) un.textContent="Uncertainty files: "+uf.files.map(f=>f.tool).join(", ")+". "+uf.notes.join(" ");
   if(!$("json").hidden) $("json").value=JSON.stringify(lastProj,null,2);
   if(!loading) suiteWrite();
 }
@@ -707,6 +713,13 @@ $("csv").addEventListener("click",()=>{
   lines.push([q(`Net, ${r.N}-year average`),q(""),q(""),r.lossPctN.toFixed(4),r.sigmaN.toFixed(4),"",(r.gross-r.netN).toFixed(4),r.netN.toFixed(4)].join(","));
   offer(slug()+".csv",lines.join("\n")+"\n","text/csv");
 });
+/* what the project carries besides the losses */
+function uncText(){
+  const m=state.tech==="wind"?LS.uncertainty.merge(state.uncertainty,state.timeseriesSha256).merged:null;
+  if(!m||!(m.terms.length||m.sensitivity)) return "Resource, measurement and extrapolation start at WattOdds' defaults: set them there"+(state.tech==="wind"?", and the wind climate too, because the speed-to-energy factor depends on it.":".");
+  return "It also carries "+m.terms.length+" uncertainty term"+(m.terms.length===1?"":"s")+(m.sensitivity?" and a speed-to-energy factor of "+fmt(m.sensitivity.value,2)+".":". Set the wind climate in WattOdds: the speed-to-energy factor depends on it.")+" WattOdds marks the rest as defaults.";
+}
+$("uncClear").addEventListener("click",()=>{state.uncertainty=[];update();const n=$("loadNote");n.className="note";n.textContent="The uncertainty files were removed.";});
 function applyLoaded(res){
   const n=$("loadNote");
   if(res.error){n.className="note err";n.textContent=res.error;return;}
@@ -714,11 +727,18 @@ function applyLoaded(res){
   n.className="note ok"; n.textContent=res.note;
 }
 $("file").addEventListener("change",e=>{
-  const f=e.target.files[0]; if(!f) return;
-  const rd=new FileReader();
-  rd.onload=()=>{applyLoaded(LS.fromJson(W,String(rd.result),state)); e.target.value="";};
-  rd.onerror=()=>{const n=$("loadNote");n.className="note err";n.textContent="The file could not be read.";e.target.value="";};
-  rd.readAsText(f);
+  const files=[...e.target.files]; if(!files.length) return;
+  const bad=t=>{const n=$("loadNote");n.className="note err";n.textContent=t;};
+  Promise.all(files.map(f=>f.text())).then(texts=>{
+    // one after another on the same stack; all of them or none
+    let cur=state; const notes=[];
+    for(let i=0;i<texts.length;i++){
+      const res=LS.fromJson(W,texts[i],cur);
+      if(res.error){bad((files.length>1?files[i].name+": ":"")+res.error+(files.length>1?" No file was loaded.":""));return;}
+      cur=res.state; notes.push(res.note);
+    }
+    applyLoaded({state:cur,note:notes.join(" ")});
+  },()=>bad("The file could not be read.")).then(()=>{e.target.value="";});
 });
 $("pasteGo").addEventListener("click",()=>applyLoaded(LS.fromJson(W,$("paste").value,state)));
 $("reset").addEventListener("click",()=>{const t=state.tech;state=LS.defaultState(W,t);syncInputs();renderRegister();update();const n=$("loadNote");n.className="note";n.textContent="Every item is back at WattOdds' starting value for a "+(t==="solar"?"solar":"wind")+" plant.";});
