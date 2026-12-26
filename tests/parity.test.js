@@ -75,9 +75,14 @@ s3.storage = { enabled: true, share: 35 };
 const r3 = check('solar entered gross with storage', s3);
 assert.ok(r3.net1 < r3.netNoStore1, 'storage takes energy');
 
-// clipping estimate from the DC/AC ratio matches WattOdds at every band
-for (const ratio of [1.1, 1.2, 1.3, 1.35, 1.45, 1.6]) {
+// clipping estimate from the DC/AC ratio matches WattOdds along the whole curve and past both ends
+for (const ratio of [0.9, 1.0, 1.05, 1.1, 1.2, 1.25, 1.3, 1.35, 1.45, 1.6, 1.9, 2.3, 2.8, 3.5]) {
   const s = LS.defaultState(W, 'solar'); s.solar.acMW = s.solar.dcMWp / ratio;
   check(`clipping at DC/AC ${ratio}`, s);
+}
+// every loss item EnergyWakeCalc 1.0.0 models, with year-to-year variability on the availability items
+{
+  const o = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'fixtures', 'energywakecalc-1.0.0.summary.json'), 'utf8'));
+  check('EnergyWakeCalc 1.0.0', LS.fromJson(W, o, LS.defaultState(W, 'wind')).state);
 }
 console.log(`parity: ${n} checks passed against WattOdds`);

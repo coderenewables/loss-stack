@@ -18,6 +18,7 @@ const { execSync } = require('child_process');
 const repo = process.argv[2];
 if (!repo) { console.error('Usage: node tools/sync-wattodds.js <path to renewables-uncertainty>'); process.exit(1); }
 const lib = require(path.resolve(repo, 'src/library.js'));
+const { RULES } = require('../engine.js');
 let commit = 'unknown';
 try { commit = execSync('git rev-parse --short HEAD', { cwd: repo }).toString().trim(); } catch (e) { /* not a git checkout */ }
 
@@ -27,8 +28,16 @@ const plain = v => (v && typeof v === 'object') ? { L: +v.L || 0, s: +v.s || 0, 
 /* Options whose value is computed from the plant. Each needs a matching rule in engine.js. */
 function fnRule(def, fn) {
   const src = String(fn);
-  if (def.id === 'clipping' && /clipL/.test(src) && /dcac/.test(src)) return 'clip_dcac';
+  if (def.id === 'clipping' && /clipL/.test(src) && /dcac/.test(src)) return sameValues(def, fn, 'clip_dcac');
   throw new Error(`Item ${def.id} has a computed option LossStack does not know. Add a rule in engine.js and here.`);
+}
+/* The rule in engine.js is a copy: stop when it no longer gives WattOdds' values. */
+function sameValues(def, fn, rule) {
+  for (let i = 50; i <= 400; i++) {
+    const ctx = { dcac: i / 100 }, a = fn(ctx), b = RULES[rule](ctx);
+    if (a.L !== b.L || a.s !== b.s) throw new Error(`${def.id}: at DC/AC ${ctx.dcac} WattOdds gives L ${a.L}, s ${a.s} and LossStack's rule ${rule} gives L ${b.L}, s ${b.s}. Update the rule in engine.js, then sync again.`);
+  }
+  return rule;
 }
 function whenRule(def) {
   if (!def.when) return null;

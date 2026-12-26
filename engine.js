@@ -17,9 +17,18 @@ const LossStack = (() => {
   const PLEVELS = ['P50', 'P75', 'P90', 'P95', 'P99'];
   const num = (v, d) => { const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v); return Number.isFinite(n) ? n : d; };
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  /* WattOdds' clipping estimate from the DC/AC ratio (library.js clipL) */
-  const clipL = r => (r <= 1.2 ? 0.3 : r <= 1.35 ? 1.0 : r <= 1.5 ? 2.5 : 4.0);
-  const RULES = { clip_dcac: ctx => { const L = clipL(ctx.dcac); return { L, s: Math.max(0.2, 0.5 * L) }; } };
+  /* WattOdds' clipping estimate from the DC/AC ratio (library.js clipL): a line between typical
+     simulated values. tools/sync-wattodds.js refuses to sync while a rule here differs from WattOdds. */
+  const CLIP_PTS = [[1.0, 0], [1.1, 0.1], [1.2, 0.3], [1.3, 1.0], [1.4, 2.2], [1.5, 3.8], [1.7, 8], [2.0, 15], [2.5, 26], [3.0, 34]];
+  const clipL = r => {
+    if (!(r > CLIP_PTS[0][0])) return 0;
+    for (let i = 1; i < CLIP_PTS.length; i++) {
+      const [x0, y0] = CLIP_PTS[i - 1], [x1, y1] = CLIP_PTS[i];
+      if (r <= x1) return +(y0 + (y1 - y0) * (r - x0) / (x1 - x0)).toFixed(2);
+    }
+    return CLIP_PTS[CLIP_PTS.length - 1][1];
+  };
+  const RULES = { clip_dcac: ctx => { const L = clipL(ctx.dcac); return { L, s: Math.max(0.2, Math.min(0.5 * L, 1 + 0.2 * L)) }; } };
   const WHEN = { bifacial: ctx => !!ctx.bifacial };
 
   /* Groups in the order energy meets them on the way from the resource to the meter. */
@@ -313,16 +322,19 @@ const LossStack = (() => {
       if (!(g > 0 && n >= 1 && r > 0)) return { error: 'This EnergyWakeCalc summary has no gross energy, turbine count or rated power.' };
       Object.assign(s.wind, { grossGWh: g, nTurbines: n, ratedMW: r });
       if (o.name) s.name = String(o.name);
-      const wind = new Set(W.wind.map(d => d.id)), set = [];
+      const wind = new Set(W.wind.map(d => d.id)), set = [], D = defById(W), noIav = [];
       Object.keys(o.items || {}).forEach(id => {
         const it = o.items[id];
         if (!wind.has(id) || !it || !Number.isFinite(it.L) || !Number.isFinite(it.s)) return; // an id LossStack does not know is ignored
         s.items[id] = { mode: 'entered', choice: s.items[id].choice, entered: { L: it.L, s: it.s, iav: Number.isFinite(it.iav) ? it.iav : 0 } };
         set.push(id);
+        if (D[id].hasIav && !Number.isFinite(it.iav)) noIav.push(id);
       });
       const fleet = typeof o.ratedMWNote === 'string' && /^Mixed fleet/.test(o.ratedMWNote) ? ` (mixed fleet: ${(n * r).toFixed(1)} MW in all)` : '';
-      const items = set.length ? `, and ${set.length} wake and operating item${set.length === 1 ? '' : 's'} (${set.join(', ')}) as your own values from its time series` : ', and no loss items: it ran gross energy only';
-      return { state: sanitize(W, s), note: `Loaded from EnergyWakeCalc: gross ${g.toFixed(2)} GWh/yr for ${n} turbines × ${r.toFixed(2)} MW${fleet}${items}. Other items are left as they were.` };
+      const items = set.length ? `, and ${set.length} loss item${set.length === 1 ? '' : 's'} (${set.join(', ')}) as your own values from its time series` : ', and no loss items: it ran gross energy only';
+      // the contract reads an omitted iav as 0; say so, because it narrows the P-values
+      const iav = noIav.length ? ` The file gives no year-to-year variability for ${noIav.join(', ')}, so it is 0 there: enter it if you know it.` : '';
+      return { state: sanitize(W, s), note: `Loaded from EnergyWakeCalc: gross ${g.toFixed(2)} GWh/yr for ${n} turbines × ${r.toFixed(2)} MW${fleet}${items}. Other items are left as they were.${iav}` };
     }
     if (o.tool === 'SolarNudge' && o.system && o.base) {
       const s = base; s.tech = 'solar';
@@ -356,6 +368,6 @@ const LossStack = (() => {
     return { error: 'LossStack reads its own files, WattOdds projects, WindNudge or SolarNudge JSON, and EnergyWakeCalc summaries. This file is none of those.' };
   }
 
-  return { Z, PLEVELS, ORDER, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, defById, itemsFor };
+  return { Z, PLEVELS, ORDER, RULES, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, defById, itemsFor };
 })();
 if (typeof module !== 'undefined') module.exports = LossStack;

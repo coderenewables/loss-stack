@@ -70,6 +70,13 @@ for (const t of ['wind', 'solar']) {
   ok(z.net1 === 0 && z.lossPct1 === 0 && Number.isFinite(z.pv1.P90), 'zero gross');
 }
 
+// clipping estimate: WattOdds' values at a few ratios (tests/parity.test.js compares the whole curve)
+{
+  const at = r => LS.RULES.clip_dcac({ dcac: r });
+  [[0.8, 0, 0.2], [1.0, 0, 0.2], [1.2, 0.3, 0.2], [1.25, 0.65, 0.325], [1.3, 1, 0.5], [1.5, 3.8, 1.76], [2, 15, 4], [3, 34, 7.8], [5, 34, 7.8]]
+    .forEach(([r, L, s]) => { near(at(r).L, L, `clipping L at DC/AC ${r}`); near(at(r).s, s, `clipping σ at DC/AC ${r}`); });
+}
+
 // suite files
 {
   const cur = LS.defaultState(W, 'wind');
@@ -84,7 +91,7 @@ for (const t of ['wind', 'solar']) {
   const back = LS.fromJson(W, JSON.parse(JSON.stringify(proj)), cur);
   near(LS.compute(W, back.state).net1, LS.compute(W, sn.state).net1, 'WattOdds project round trip');
 }
-// EnergyWakeCalc summary.json: gross, plant size and the eight wind items it models, as entered values
+// EnergyWakeCalc summary.json from before 1.0.0: gross, plant size and eight wind items, as entered values
 {
   const fs = require('fs'), path = require('path');
   const o = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'energywakecalc.summary.json'), 'utf8'));
@@ -101,7 +108,7 @@ for (const t of ['wind', 'solar']) {
     ok(e.L === it.L && e.s === it.s && e.iav === (it.iav || 0), `EnergyWakeCalc ${id} L, σ and iav unchanged`);
   });
   ok(s.items.av_wtg.mode === LS.defaultState(W, 'wind').items.av_wtg.mode, 'items it does not model keep their defaults');
-  ok(/8 wake and operating items/.test(res.note) && /mixed fleet: 30\.6 MW/.test(res.note), 'EnergyWakeCalc note');
+  ok(/8 loss items/.test(res.note) && /mixed fleet: 30\.6 MW/.test(res.note), 'EnergyWakeCalc note');
   // its items, multiplied out in LossStack's cascade, give its after-time-series energy
   const r = LS.compute(W, s), mine = new Set(o.itemOrder);
   const steps = r.steps1.filter(x => mine.has(x.id));
@@ -126,5 +133,27 @@ for (const t of ['wind', 'solar']) {
   ok(/schema energywakecalc\.summary\/2/.test(LS.fromJson(W, Object.assign({}, o, { schema: 'energywakecalc.summary/2' }), cur).error), 'other schema version refused');
   ok(LS.fromJson(W, Object.assign({}, o, { grossGWh: 0 }), cur).error, 'no gross refused');
   ok(LS.fromJson(W, Object.assign({}, o, { nTurbines: 0 }), cur).error, 'no turbines refused');
+}
+// EnergyWakeCalc 1.0.0 fills 15 items: also ambient temperature, electrical and availability
+{
+  const fs = require('fs'), path = require('path');
+  const o = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'energywakecalc-1.0.0.summary.json'), 'utf8'));
+  const res = LS.fromJson(W, o, LS.defaultState(W, 'wind')), s = res.state;
+  const added = ['env_ext', 'el_eff', 'el_export', 'el_parasitic', 'av_wtg', 'av_bop', 'av_grid'];
+  ok(o.itemOrder.length === 15 && added.every(id => o.items[id]), 'the fixture has the 15 items');
+  o.itemOrder.forEach(id => {
+    const e = s.items[id].entered, it = o.items[id];
+    ok(s.items[id].mode === 'entered' && e.L === it.L && e.s === it.s && e.iav === (it.iav || 0), `EnergyWakeCalc 1.0.0 ${id} as given`);
+  });
+  const r = LS.compute(W, s), steps = r.steps1.filter(x => o.itemOrder.includes(x.id));
+  ok(steps.length === 15, 'all 15 items in the cascade');
+  near(r.gross * steps.reduce((a, x) => a * (1 - x.L / 100), 1), o.afterTsGWh, '1.0.0: gross × Π(1 − L) = afterTsGWh');
+  ok(o.items.av_wtg.iav > 0 && o.items.av_bop.iav > 0, 'the fixture has availability iav');
+  const one = LS.compute(W, Object.assign({}, s, { years: 1 })).sigmaN, ten = LS.compute(W, Object.assign({}, s, { years: 10 })).sigmaN;
+  ok(ten < one, 'year-to-year variability averages out over 10 years');
+  const names = LS.itemsFor(W, 'wind').filter(d => d.hasIav && o.items[d.id] && !Number.isFinite(o.items[d.id].iav)).map(d => d.id);
+  ok(names.length > 0 && res.note.includes(`no year-to-year variability for ${names.join(', ')}`), 'the note names items whose iav is missing');
+  const all = JSON.parse(JSON.stringify(o)); names.forEach(id => { all.items[id].iav = 0.3; });
+  ok(!/year-to-year/.test(LS.fromJson(W, all, LS.defaultState(W, 'wind')).note), 'no such note when every iav is given');
 }
 console.log(`engine: ${n} checks passed`);
