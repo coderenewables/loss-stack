@@ -42,6 +42,16 @@ EnergyWakeCalc  ──summary.json──▶
 
 Limits: one plant at a time (build hybrids in WattOdds); no correlation between loss items; storage is a share of energy, not a dispatch simulation. Use it to build and explain the loss stack, not to replace an independent energy yield assessment.
 
+## Command line
+
+The same engine runs in Node (18.3 or newer, nothing to install), with files in and out:
+
+```sh
+node cli.js summary.json --out results.json --wattodds project.json --years 25
+```
+
+The input is any file the page imports. `--settings` gives a LossStack or WattOdds project to start from, so the items the input doesn't set are yours and not the defaults. `results.json` (schema `lossstack.results/1`) has every item, the energy it takes, year-1 and N-year net and σ, and `defaultItems`: the items still at LossStack's defaults. It has no timestamp, so the same input gives the same file. The exit code is 0 when done, 1 when a file was refused or could not be read or written, 2 for wrong usage.
+
 ## Loss items come from WattOdds
 
 `wattodds-items.js` is generated from WattOdds' `src/library.js`: names, IEC 61400-15-2 and IEA PVPS Task 13 categories, descriptive options, defaults, explanations and sources. Don't edit it by hand. When WattOdds changes, sync it:
@@ -58,6 +68,7 @@ The sync stops with a message if WattOdds adds an option LossStack can't evaluat
 
 ```sh
 node tests/engine.test.js                          # arithmetic, storage, degradation, bad input, suite files, EnergyWakeCalc import
+node tests/cli.test.js                             # command line: same numbers as the engine, refusals
 node tests/parity.test.js ../renewables-uncertainty # exports projects and evaluates them with WattOdds' own engine
 npm i playwright && node tests/browser.js shots ../home-page   # Chromium: controls, bad input, phone, print, suite project
 ```
