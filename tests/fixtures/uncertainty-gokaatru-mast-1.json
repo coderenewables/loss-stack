@@ -1,0 +1,107 @@
+{
+  "schema": "coderenewables.uncertainty/1",
+  "producer": {
+    "tool": "gokaatru",
+    "version": "2026.12.4"
+  },
+  "belongs_to": {
+    "file": "mast_1.csv",
+    "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+  },
+  "hub_height_m": 120,
+  "terms": [
+    {
+      "id": "cup_cal",
+      "value": 0.75,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "documented",
+      "method": "certificate_k2_halved",
+      "covers": [],
+      "inputs": {}
+    },
+    {
+      "id": "cup_op",
+      "value": 1.1,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "calculated",
+      "method": "class_at_mean_speed",
+      "covers": [],
+      "inputs": {}
+    },
+    {
+      "id": "cup_mount",
+      "value": 0.5,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "analyst",
+      "method": "typed",
+      "covers": [],
+      "inputs": {}
+    },
+    {
+      "id": "mcp",
+      "value": 1.87,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "calculated",
+      "method": "months_and_r2",
+      "covers": [
+        "ref_consistency"
+      ],
+      "inputs": {
+        "concurrent_months": 14,
+        "r_squared": 0.8,
+        "fit_factor": 5
+      }
+    },
+    {
+      "id": "vert_model",
+      "value": 0.57,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "measured",
+      "method": "held_out_height",
+      "covers": [
+        "vert_prop"
+      ],
+      "inputs": {
+        "k_site": 0.031,
+        "from_m": 100,
+        "to_m": 120
+      }
+    },
+    {
+      "id": "lt_period",
+      "value": 1.03,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "calculated",
+      "method": "iav_over_sqrt_years",
+      "covers": [],
+      "inputs": {
+        "iav_pct": 4.6,
+        "years": 20
+      }
+    },
+    {
+      "id": "ws_iav",
+      "value": 4.6,
+      "unit": "pct_wind_speed",
+      "time": "annual",
+      "basis": "measured",
+      "method": "annual_means",
+      "covers": [],
+      "inputs": {
+        "years": 20
+      }
+    }
+  ],
+  "not_estimated": [
+    {
+      "id": "ws_dist",
+      "reason": "no_method"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "schema": "coderenewables.uncertainty/1",
+  "producer": {
+    "tool": "WindWhisper",
+    "version": "0.0.1"
+  },
+  "belongs_to": {
+    "file": "timeseries_points.nc",
+    "sha256": "0286364db13ea045dfef1bd87ada4beaec29bec2d62a1bdc446bc85c4cd4c971"
+  },
+  "made_from": [
+    "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+  ],
+  "hub_height_m": 120,
+  "terms": [
+    {
+      "id": "horiz_approp",
+      "value": 2.8,
+      "unit": "pct_wind_speed",
+      "time": "static",
+      "basis": "measured",
+      "method": "leave_one_mast_out_rms",
+      "covers": [],
+      "inputs": {
+        "masts": 4
+      }
+    }
+  ],
+  "not_estimated": [
+    {
+      "id": "horiz_inputs",
+      "reason": "no_method"
+    },
+    {
+      "id": "horiz_sens",
+      "reason": "no_method"
+    },
+    {
+      "id": "vert_repr",
+      "reason": "no_method"
+    }
+  ]
+}

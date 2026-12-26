@@ -85,4 +85,25 @@ for (const ratio of [0.9, 1.0, 1.05, 1.1, 1.2, 1.25, 1.3, 1.35, 1.45, 1.6, 1.9, 
   const o = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'fixtures', 'energywakecalc-1.0.0.summary.json'), 'utf8'));
   check('EnergyWakeCalc 1.0.0', LS.fromJson(W, o, LS.defaultState(W, 'wind')).state);
 }
+// uncertainty files: LossStack's term list is WattOdds', and WattOdds combines the values LossStack merged
+{
+  const U = LS.uncertainty, fx = f => JSON.parse(require('fs').readFileSync(path.join(__dirname, 'fixtures', f), 'utf8'));
+  const want = Library.ITEMS.filter(d => d.tech !== 'solar' && d.device !== 'lidar' && (d.domain === 'ws' || d.domain === 'en') && !['atlas', 'climate_change'].includes(d.id));
+  const show = l => l.sort().join();
+  assert.strictEqual(show(Object.keys(U.TERMS)), show(want.map(d => d.id))); n++;
+  want.forEach(d => {
+    const t = U.TERMS[d.id];
+    assert.strictEqual([t.unit, t.time, !!t.device].join(), [d.domain === 'ws' ? 'pct_wind_speed' : 'pct_energy', d.time || 'static', !!d.device].join(), d.id); n++;
+  });
+  const files = ['energywakecalc-1.0.0.summary.json', 'uncertainty-gokaatru-mast-1.json', 'uncertainty-gokaatru-mast-2.json', 'uncertainty-windwhisper.json', 'uncertainty-energywakecalc.json'];
+  const s = files.reduce((a, f) => { const r = LS.fromJson(W, fx(f), a); assert.ok(!r.error, r.error); return r.state; }, LS.defaultState(W, 'wind'));
+  const r = Engine.evaluate(Library.normalise(LS.toWattOdds(W, s)), Library), it = id => r.model.items.find(i => i.id === id);
+  assert.strictEqual(r.en.S, 1.45); n++;
+  const m = U.merge(s.uncertainty, s.timeseriesSha256).merged;
+  m.terms.forEach(t => { assert.ok(Math.abs(it(t.id).sigma - t.value) < 1e-4, t.id); n++; t.covers.forEach(c => { assert.strictEqual(it(c).sigma, 0); n++; }); });
+  // the wind speed part by hand: root-sum-square of every static wind speed item, over 10 years
+  const st = Math.sqrt(r.model.items.filter(i => i.domain === 'ws' && i.time === 'static').reduce((a, i) => a + i.sigma ** 2, 0));
+  const hand = Math.sqrt(st ** 2 + it('ws_iav').sigma ** 2 / 10 + (it('climate_change') ? it('climate_change').sigma ** 2 : 0));
+  assert.ok(Math.abs(r.H[10].comb.wsSigma - hand) < 0.02, `${r.H[10].comb.wsSigma} vs ${hand}`); n++;
+}
 console.log(`parity: ${n} checks passed against WattOdds`);

@@ -207,6 +207,32 @@ let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); };
     }
   }
 
+  // uncertainty files: several at once, the note, a refusal that changes nothing, and removal
+  {
+    const q = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errs = []; q.on('pageerror', e => errs.push(e.message));
+    await q.route(/fonts\.(googleapis|gstatic)\.com|coderenewables\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await q.goto(url); await q.waitForSelector('#kNet:not(:empty)');
+    const f = x => path.join(__dirname, 'fixtures', x), loadNote = () => text(q, '#loadNote');
+    await q.setInputFiles('#file', ['energywakecalc-1.0.0.summary.json', 'uncertainty-gokaatru-mast-1.json', 'uncertainty-gokaatru-mast-2.json', 'uncertainty-windwhisper.json', 'uncertainty-energywakecalc.json'].map(f));
+    await q.waitForFunction(() => !document.querySelector('#uncNote').hidden);
+    ok(/8 uncertainty terms and a speed-to-energy factor of 1\.45/.test(await text(q, '#woNote')), 'the project note says what it carries: ' + await text(q, '#woNote'));
+    ok(/gokaatru, gokaatru, WindWhisper, EnergyWakeCalc/.test(await text(q, '#uncNote')), 'files are named');
+    const net = await text(q, '#kNet');
+    const bad = JSON.parse(require('fs').readFileSync(f('uncertainty-windwhisper.json'), 'utf8')); bad.terms[0].value = -1;
+    await q.setInputFiles('#file', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bad)) });
+    await q.waitForFunction(() => /must have a value/.test(document.querySelector('#loadNote').textContent));
+    ok(/err/.test(await q.$eval('#loadNote', e => e.className)) && /8 uncertainty terms/.test(await text(q, '#woNote')) && await text(q, '#kNet') === net, 'a bad file changes nothing');
+    ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll on a phone');
+    await q.locator('#uncNote').scrollIntoViewIfNeeded(); await q.screenshot({ path: path.join(out, 'uncertainty.png') });
+    await q.reload(); await q.waitForFunction(() => !document.querySelector('#uncNote').hidden);
+    ok(true, 'files are kept in the browser');
+    await q.click('#uncClear');
+    ok(await q.$eval('#uncNote', e => e.hidden) && /default/.test(await text(q, '#woNote')), 'and can be removed');
+    ok(errs.length === 0, 'no page errors: ' + errs.join(' | '));
+    await q.close();
+  }
+
   await browser.close();
   console.log(`browser: ${checks} checks passed; screenshots in ${out}`);
 })().catch(e => { console.error(e); process.exit(1); });

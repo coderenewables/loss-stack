@@ -13,6 +13,7 @@
    pays the round-trip and auxiliary losses, and their σ is scaled by the same share. */
 const LossStack = (() => {
   'use strict';
+  const U = typeof module !== 'undefined' ? require('./uncertainty.js') : Uncertainty;
   const Z = { P50: 0, P75: 0.6744898, P90: 1.2815516, P95: 1.6448536, P99: 2.3263479 };
   const PLEVELS = ['P50', 'P75', 'P90', 'P95', 'P99'];
   const num = (v, d) => { const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v); return Number.isFinite(n) ? n : d; };
@@ -82,6 +83,8 @@ const LossStack = (() => {
       storage: { enabled: false, share: 30 },
       years: 10,
       items,
+      uncertainty: [],        // uncertainty files, as loaded (uncertainty.js)
+      timeseriesSha256: null, // the wind series behind an EnergyWakeCalc summary
     };
   }
 
@@ -105,6 +108,9 @@ const LossStack = (() => {
     s.storage.enabled = !!b.enabled;
     s.storage.share = clamp(num(b.share, s.storage.share), 0, 100);
     s.years = Math.round(clamp(num(r.years, s.years), 1, 40));
+    s.timeseriesSha256 = typeof r.timeseriesSha256 === 'string' && /^[0-9a-f]{64}$/.test(r.timeseriesSha256) ? r.timeseriesSha256 : null;
+    const files = Array.isArray(r.uncertainty) ? r.uncertainty : [];
+    if (files.length && !U.merge(files, s.timeseriesSha256).error) s.uncertainty = JSON.parse(JSON.stringify(files));
     const D = defById(W), its = r.items || {};
     Object.keys(s.items).forEach(id => {
       const src = its[id]; if (!src || typeof src !== 'object') return;
@@ -269,6 +275,10 @@ const LossStack = (() => {
       if (st.mode === 'entered') o.entered = def.domain === 'loss' ? { L: st.entered.L, s: st.entered.s, iav: st.entered.iav } : { L: st.entered.L, s: st.entered.s };
       items[def.id] = o;
     });
+    const merged = state.tech === 'wind' && state.uncertainty.length ? U.merge(state.uncertainty, state.timeseriesSha256).merged : null;
+    const unc = merged ? U.toItems(merged) : { items: {}, device: {} }, S = merged && merged.sensitivity;
+    Object.assign(items, unc.items);
+    const nTerms = merged ? merged.terms.length : 0;
     const solarComputed = state.tech === 'solar' && state.solar.grossMode === 'irradiation';
     const name = state.name || (state.tech === 'solar' ? `${fmtNum(state.solar.acMW)} MWac solar loss stack` : `${fmtNum(capacityOf(state))} MW wind loss stack`);
     const p = {
@@ -279,7 +289,9 @@ const LossStack = (() => {
         notes: `Plant losses from LossStack (lossstack.coderenewables.com) on ${new Date().toISOString().slice(0, 10)}. `
           + (solarComputed ? 'Gross from DC capacity × plane-of-array irradiation, as WattOdds computes it. '
             : `P50 entered as LossStack's year-1 net before storage: ${r.netNoStore1.toFixed(2)} GWh/yr from ${r.gross.toFixed(2)} GWh/yr gross. `)
-          + 'Resource, measurement and extrapolation items are WattOdds defaults: set them for your site.'
+          + (nTerms || S ? `Uncertainty files gave ${nTerms} resource term${nTerms === 1 ? '' : 's'}${S ? ' and the speed-to-energy factor' : ''}; the other resource, measurement and extrapolation items are WattOdds defaults.`
+            : 'Resource, measurement and extrapolation items are WattOdds defaults: set them for your site.')
+          + (state.tech === 'wind' && !S ? ' The speed-to-energy factor comes from WattOdds\' default wind climate until you set yours.' : '')
           + (state.storage.enabled ? ` Storage: ${state.storage.share} % of energy routed through the battery; set its size under Battery storage.` : ''),
         example: false, updated: new Date().toISOString(),
       },
@@ -290,6 +302,9 @@ const LossStack = (() => {
       items,
       lossstack: { schema: 'lossstack/1', state },
     };
+    if (S) Object.assign(p.energy, { sensMode: 'entered', sens: S.value });
+    if (Object.keys(unc.device).length) p.devices = [{ type: 'mast', items: unc.device }];
+    if (merged) p.uncertainty = { schema: merged.schema, files: merged.files, sensitivity: S || null, not_estimated: merged.not_estimated, notes: merged.notes };
     if (state.tech === 'solar') {
       p.pv = { dcMWp: state.solar.dcMWp, acMW: state.solar.acMW, mount: state.solar.mount, bifacial: state.solar.bifacial, ghi: state.solar.ghi, poaRatio: state.solar.poaRatio };
     }
@@ -305,6 +320,7 @@ const LossStack = (() => {
     try { o = typeof text === 'string' ? JSON.parse(text) : text; } catch (e) { return { error: 'That is not valid JSON.' }; }
     if (!o || typeof o !== 'object') return { error: 'That file holds no settings LossStack can read.' };
     const base = sanitize(W, current || defaultState(W));
+    if (typeof o.schema === 'string' && /^coderenewables\.uncertainty\//.test(o.schema)) return addUncertainty(W, base, o);
     if (o.schema === 'lossstack/1') return { state: sanitize(W, o), note: 'Loaded the LossStack settings.' };
     if (o.lossstack && o.lossstack.schema === 'lossstack/1') return { state: sanitize(W, o.lossstack.state), note: 'Loaded the LossStack settings carried in the WattOdds project.' };
     if (o.tool === 'WindNudge' && o.base && o.turbine) {
@@ -313,6 +329,7 @@ const LossStack = (() => {
       if (!(rated > 0 && g > 0)) return { error: 'This WindNudge file has no gross energy or rated power.' };
       s.wind.ratedMW = clamp(rated, 0.1, 30);
       s.wind.grossGWh = g * s.wind.nTurbines;
+      s.timeseriesSha256 = null; // no longer EnergyWakeCalc's energy
       return { state: sanitize(W, s), note: `Gross set from WindNudge: ${g.toFixed(2)} GWh/yr per turbine × ${s.wind.nTurbines} turbines, free-stream with no wakes. Change the turbine count if needed.` };
     }
     if (o.tool === 'EnergyWakeCalc') {
@@ -321,6 +338,10 @@ const LossStack = (() => {
       const g = num(o.grossGWh, 0), n = Math.round(num(o.nTurbines, 0)), r = Math.round(num(o.ratedMW, 0) * 1e6) / 1e6; // capacity / n, without float noise
       if (!(g > 0 && n >= 1 && r > 0)) return { error: 'This EnergyWakeCalc summary has no gross energy, turbine count or rated power.' };
       Object.assign(s.wind, { grossGWh: g, nTurbines: n, ratedMW: r });
+      const c1 = o.inputs && o.inputs.timeseries_points;
+      s.timeseriesSha256 = c1 && typeof c1.sha256 === 'string' ? c1.sha256.toLowerCase() : null;
+      const clash = s.uncertainty.length ? U.merge(s.uncertainty, s.timeseriesSha256).error : null;
+      if (clash) s.uncertainty = [];
       if (o.name) s.name = String(o.name);
       const wind = new Set(W.wind.map(d => d.id)), set = [], D = defById(W), noIav = [];
       Object.keys(o.items || {}).forEach(id => {
@@ -334,7 +355,7 @@ const LossStack = (() => {
       const items = set.length ? `, and ${set.length} loss item${set.length === 1 ? '' : 's'} (${set.join(', ')}) as your own values from its time series` : ', and no loss items: it ran gross energy only';
       // the contract reads an omitted iav as 0; say so, because it narrows the P-values
       const iav = noIav.length ? ` The file gives no year-to-year variability for ${noIav.join(', ')}, so it is 0 there: enter it if you know it.` : '';
-      return { state: sanitize(W, s), note: `Loaded from EnergyWakeCalc: gross ${g.toFixed(2)} GWh/yr for ${n} turbines × ${r.toFixed(2)} MW${fleet}${items}. Other items are left as they were.${iav}` };
+      return { state: sanitize(W, s), note: `Loaded from EnergyWakeCalc: gross ${g.toFixed(2)} GWh/yr for ${n} turbines × ${r.toFixed(2)} MW${fleet}${items}. Other items are left as they were.${iav}${clash ? ` The uncertainty files were removed: ${clash}` : ''}` };
     }
     if (o.tool === 'SolarNudge' && o.system && o.base) {
       const s = base; s.tech = 'solar';
@@ -365,9 +386,26 @@ const LossStack = (() => {
       if (o.meta && o.meta.name) s.name = String(o.meta.name);
       return { state: sanitize(W, s), note: 'Loaded the loss items from the WattOdds project. Set the gross energy: WattOdds computes it from its own wind or irradiance inputs.' };
     }
-    return { error: 'LossStack reads its own files, WattOdds projects, WindNudge or SolarNudge JSON, and EnergyWakeCalc summaries. This file is none of those.' };
+    return { error: 'LossStack reads its own files, WattOdds projects, WindNudge or SolarNudge JSON, EnergyWakeCalc summaries and uncertainty files. This file is none of those.' };
   }
 
-  return { Z, PLEVELS, ORDER, RULES, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, defById, itemsFor };
+  /* One more uncertainty file on top of those loaded. A file for data already covered replaces the old one. */
+  function addUncertainty(W, base, file) {
+    if (base.tech !== 'wind') return { error: 'Uncertainty files are for wind plants. Switch to wind first.' };
+    const alone = U.merge([file]);
+    if (alone.error) return { error: alone.error };
+    const same = f => f.producer.tool === file.producer.tool && f.belongs_to.sha256 === file.belongs_to.sha256;
+    const files = [...base.uncertainty.filter(f => !same(f)), file];
+    const m = U.merge(files, base.timeseriesSha256);
+    if (m.error) return { error: `${m.error} Nothing was changed.` };
+    const s = sanitize(W, Object.assign({}, base, { uncertainty: files })), one = alone.merged;
+    const parts = [];
+    if (one.terms.length) parts.push(`${one.terms.length} term${one.terms.length === 1 ? '' : 's'} (${one.terms.map(t => t.id).join(', ')})`);
+    if (one.sensitivity) parts.push(`the speed-to-energy factor ${one.sensitivity.value.toFixed(2)}`);
+    if (one.not_estimated.length) parts.push(`${one.not_estimated.length} it cannot estimate (${one.not_estimated.map(g => g.id).join(', ')})`);
+    return { state: s, note: `Loaded uncertainty from ${file.producer.tool}: ${parts.join('; ')}. It goes to WattOdds with the project; the results here are losses only.${m.merged.notes.length ? ' ' + m.merged.notes.join(' ') : ''}` };
+  }
+
+  return { Z, PLEVELS, ORDER, RULES, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, uncertainty: U, defById, itemsFor };
 })();
 if (typeof module !== 'undefined') module.exports = LossStack;

@@ -4,12 +4,15 @@
    SPDX-License-Identifier: Apache-2.0
 
    Usage: node cli.js <input.json> --out <results.json> [--wattodds <project.json>]
-                      [--settings <lossstack.json>] [--years <1-40>] [--name <text>]
+                      [--settings <lossstack.json>] [--uncertainty <file.json> ...]
+                      [--years <1-40>] [--name <text>]
 
    <input.json>  what the page imports: a LossStack or WattOdds project, a WindNudge or SolarNudge
                  file, or an EnergyWakeCalc summary.json.
    --settings    a LossStack or WattOdds project read first; the input is laid over it, as on the
                  page. Without it, items the input does not set are LossStack's defaults.
+   --uncertainty an uncertainty file from gokaatru, WindWhisper or EnergyWakeCalc; repeat it for more.
+                 One that breaks a rule stops the run (docs/uncertainty-files.md).
    Exit code: 0 done, 1 the input was refused or a file could not be read or written, 2 wrong usage.
    The results have no timestamp, so the same input gives the same file. */
 'use strict';
@@ -20,20 +23,20 @@ const { parseArgs } = require('util');
 const W = require('./wattodds-items.js');
 const LS = require('./engine.js');
 
-const USAGE = 'Usage: node cli.js <input.json> --out <results.json> [--wattodds <project.json>] [--settings <lossstack.json>] [--years <1-40>] [--name <text>]';
+const USAGE = 'Usage: node cli.js <input.json> --out <results.json> [--wattodds <project.json>] [--settings <lossstack.json>] [--uncertainty <file.json> ...] [--years <1-40>] [--name <text>]';
 class Usage extends Error {}
 
 function options(argv) {
   const o = { type: 'string' };
   let a;
-  try { a = parseArgs({ args: argv, allowPositionals: true, options: { out: o, wattodds: o, settings: o, years: o, name: o, help: { type: 'boolean', short: 'h' } } }); }
+  try { a = parseArgs({ args: argv, allowPositionals: true, options: { out: o, wattodds: o, settings: o, uncertainty: { type: 'string', multiple: true }, years: o, name: o, help: { type: 'boolean', short: 'h' } } }); }
   catch (e) { throw new Usage(e.message); }
   if (a.values.help) return { help: true };
   if (a.positionals.length !== 1) throw new Usage('Give one input file.');
   if (!a.values.out) throw new Usage('--out is missing.');
   const y = a.values.years;
   if (y !== undefined && !(/^\d+$/.test(y) && +y >= 1 && +y <= 40)) throw new Usage('--years must be a whole number from 1 to 40.');
-  const files = [a.positionals[0], a.values.settings, a.values.out, a.values.wattodds].filter(Boolean).map(f => path.resolve(f));
+  const files = [a.positionals[0], a.values.settings, a.values.out, a.values.wattodds, ...(a.values.uncertainty || [])].filter(Boolean).map(f => path.resolve(f));
   if (new Set(files).size !== files.length) throw new Usage('Input and output files must all be different.');
   return Object.assign({ input: a.positionals[0] }, a.values, y === undefined ? {} : { years: +y });
 }
@@ -76,6 +79,7 @@ function results(state, inputs, notes) {
     pLevelsNote: 'Losses alone, as if the gross energy were known exactly. Not bankable P-values: resource uncertainty is added in WattOdds.',
     year1: period(1, r.net1, r.netNoStore1, r.lossPct1, r.sigma1, r.pv1, r.steps1),
     average: period(r.N, r.netN, r.netNoStoreN, r.lossPctN, r.sigmaN, r.pvN, r.stepsN),
+    uncertainty: state.uncertainty.length ? LS.uncertainty.merge(state.uncertainty, state.timeseriesSha256).merged : null,
     defaultItems: r.steps1.filter(x => isDefault(D[x.id], state.items[x.id], state.tech)).map(x => x.id),
     state,
   };
@@ -88,6 +92,12 @@ function main(argv) {
   let state = LS.defaultState(W, 'wind');
   if (a.settings) { const s = load(a.settings, state); state = s.state; inputs.settings = s.ref; notes.push(s.note); }
   const i = load(a.input, state); inputs.input = i.ref; notes.push(i.note);
+  if (a.uncertainty) inputs.uncertainty = [];
+  for (const f of a.uncertainty || []) {
+    const u = load(f, i.state);
+    if (!u.state.uncertainty.length) throw new Error(`${u.ref.file}: this is not an uncertainty file.`);
+    i.state = u.state; inputs.uncertainty.push(u.ref); notes.push(u.note);
+  }
   state = LS.sanitize(W, Object.assign({}, i.state, a.years ? { years: a.years } : {}, a.name !== undefined ? { name: a.name } : {}));
   const o = results(state, inputs, notes);
   write(a.out, o);
