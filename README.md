@@ -27,7 +27,7 @@ EnergyWakeCalc  ──summary.json──▶
 | --- | --- |
 | WindNudge JSON | Gross AEP per turbine (free-stream, before losses) × number of turbines, and the rated power. |
 | SolarNudge JSON | DC and AC capacity, GHI and plane-of-array irradiation, clipping loss from the time series (σ 25 % of the loss for sub-hourly data, 50 % for hourly, as in WattOdds) and soiling. |
-| EnergyWakeCalc `summary.json` | Gross AEP of the plant, number of turbines and rated power (capacity / turbines, so a mixed fleet keeps its capacity), and each wind item it modelled from its hourly time series (internal, neighbouring and future wakes, blockage, high-wind hysteresis, load, grid and environmental curtailment) as your own value: L and σ from the equal-weight mean of three PyWake wake models, and year-to-year variability for grid curtailment when there are two or more complete years. Items it did not model are left as they were. |
+| EnergyWakeCalc `summary.json` | Gross AEP of the plant, number of turbines and rated power (capacity / turbines, so a mixed fleet keeps its capacity), and each wind item it modelled from its hourly time series (internal, neighbouring and future wakes, blockage, high-wind hysteresis, ambient temperature, electrical, availability, and load, grid and environmental curtailment) as your own value: L and σ from the equal-weight mean of three PyWake wake models, and year-to-year variability for grid curtailment and availability where the file gives it. Where it doesn't, the variability is 0 and the import message says so. Items it did not model are left as they were. |
 | WattOdds project | Every loss item and how it was set. Gross energy is set in LossStack. |
 
 **To WattOdds:** *Download WattOdds project*, then *Import project file* in WattOdds. Each loss item keeps its value and its mode (described, generic, your own value or excluded), so WattOdds' evidence tiers carry over. For solar with gross from irradiation, WattOdds computes the same gross; otherwise the project carries LossStack's year-1 net as an entered P50. Resource, measurement and extrapolation start at WattOdds' defaults.
@@ -42,6 +42,16 @@ EnergyWakeCalc  ──summary.json──▶
 
 Limits: one plant at a time (build hybrids in WattOdds); no correlation between loss items; storage is a share of energy, not a dispatch simulation. Use it to build and explain the loss stack, not to replace an independent energy yield assessment.
 
+## Command line
+
+The same engine runs in Node (18.3 or newer, nothing to install), with files in and out:
+
+```sh
+node cli.js summary.json --out results.json --wattodds project.json --years 25
+```
+
+The input is any file the page imports. `--settings` gives a LossStack or WattOdds project to start from, so the items the input doesn't set are yours and not the defaults. `results.json` (schema `lossstack.results/1`) has every item, the energy it takes, year-1 and N-year net and σ, and `defaultItems`: the items still at LossStack's defaults. It has no timestamp, so the same input gives the same file. The exit code is 0 when done, 1 when a file was refused or could not be read or written, 2 for wrong usage.
+
 ## Loss items come from WattOdds
 
 `wattodds-items.js` is generated from WattOdds' `src/library.js`: names, IEC 61400-15-2 and IEA PVPS Task 13 categories, descriptive options, defaults, explanations and sources. Don't edit it by hand. When WattOdds changes, sync it:
@@ -52,17 +62,18 @@ node tools/sync-wattodds.js ../renewables-uncertainty
 node tests/parity.test.js ../renewables-uncertainty
 ```
 
-The sync stops with a message if WattOdds adds an option LossStack can't evaluate yet.
+The sync stops with a message if WattOdds adds an option LossStack can't evaluate yet, or if a rule copied into `engine.js` (the clipping estimate) no longer gives WattOdds' values.
 
 ## Tests
 
 ```sh
 node tests/engine.test.js                          # arithmetic, storage, degradation, bad input, suite files, EnergyWakeCalc import
+node tests/cli.test.js                             # command line: same numbers as the engine, refusals
 node tests/parity.test.js ../renewables-uncertainty # exports projects and evaluates them with WattOdds' own engine
 npm i playwright && node tests/browser.js shots ../home-page   # Chromium: controls, bad input, phone, print, suite project
 ```
 
-The parity test checks that year-1, 10-year and 25-year P50 and loss σ agree with WattOdds to 1e-9, for wind and solar, edited items, bifacial gain, every clipping band and storage.
+The parity test checks that year-1, 10-year and 25-year P50 and loss σ agree with WattOdds to 1e-9, for wind and solar, edited items, bifacial gain, the whole clipping curve, storage and an EnergyWakeCalc summary with all 15 of its items.
 
 ## Suite project
 
