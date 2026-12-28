@@ -42,6 +42,8 @@ There is no date, site name, coordinate or free text. Unknown fields are refused
 4. **Several masts are averaged.** Load one gokaatru file per mast. Each term is the plain average of the masts' values. It is not divided by √masts, which treats their errors as fully related: the cautious choice. The basis is the weakest of the masts'. A term missing at one mast is not used at all, because an average over the others would hide the gap.
 5. **Gaps stay visible.** WattOdds uses its starting value for anything not given and lists it as an item without evidence.
 
+6. **The whole plant's factor wins.** EnergyWakeCalc's speed-to-energy factor is used before WindNudge's, whichever was loaded last, because WindNudge models one turbine without wakes. The project names the source in `energy.sensFrom`.
+
 ## Loading them
 
 - **Page:** *Load JSON files* takes several files at once; if one is refused, none is loaded. Loading an EnergyWakeCalc summary from another run removes the files and says so.

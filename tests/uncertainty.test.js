@@ -105,4 +105,25 @@ for (const order of [[summary, ...all], [...all, summary]]) {
   const none = LS.toWattOdds(W, LS.defaultState(W, 'wind'));
   ok(!none.uncertainty && !none.devices && !none.energy.sensMode && /default wind climate/.test(none.meta.notes), 'without files the project is as before, and says where the factor comes from');
 }
+// WindNudge's factor: the fallback, never over the whole plant's, in any order
+{
+  const nudge = { tool: 'WindNudge', turbine: { rated_kw: 3000 }, base: { gross_aep_mwh: 9000 }, speed_to_aep_ratio: 1.734 };
+  const w = LS.defaultState(W, 'wind'), sens = s => { const e = LS.toWattOdds(W, s).energy; return [e.sensMode, e.sens, (e.sensFrom || {}).tool].join(); };
+  let r = LS.fromJson(W, nudge, w);
+  ok(sens(r.state) === 'entered,1.734,WindNudge' && /1\.73, for one turbine without wakes/.test(r.note), r.note);
+  ok(/WindNudge's, for one turbine/.test(LS.toWattOdds(W, r.state).meta.notes) && !LS.toWattOdds(W, r.state).uncertainty, 'the project says so');
+  ok(sens(load(load(r.state, summary), ewc)) === 'entered,1.45,EnergyWakeCalc', 'the plant after WindNudge');
+  r = LS.fromJson(W, nudge, [summary, ewc].reduce(load, w));
+  ok(sens(r.state) === 'entered,1.45,EnergyWakeCalc' && /\(1\.45\) is kept, not WindNudge's 1\.73/.test(r.note), r.note);
+  ok(sens(LS.sanitize(W, Object.assign({}, r.state, { uncertainty: [] }))) === 'entered,1.734,WindNudge', 'and comes back when the plant\'s goes');
+  const round = LS.fromJson(W, LS.toWattOdds(W, r.state), w).state;
+  ok(round.nudgeFactor === 1.734, 'kept in the saved project');
+  for (const v of [0, -1, 9, '1.7', null, NaN]) {
+    r = LS.fromJson(W, Object.assign({}, nudge, { speed_to_aep_ratio: v }), w);
+    ok(LS.speedFactor(r.state) === null && /not usable/.test(r.note), `factor ${v}`);
+  }
+  const old = Object.assign({}, nudge); delete old.speed_to_aep_ratio;
+  ok(!/factor/.test(LS.fromJson(W, old, w).note), 'a file without one loads as before');
+  ok(LS.speedFactor(LS.sanitize(W, { nudgeFactor: 'x' })) === null, 'a bad stored value is dropped');
+}
 console.log(`uncertainty: ${n} checks passed`);

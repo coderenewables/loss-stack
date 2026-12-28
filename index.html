@@ -572,7 +572,8 @@ function update(){
     :"The project carries a P50 of "+gwh(r.netNoStore1)+" GWh/yr (year 1"+(state.storage.enabled?", before storage":"")+").")
     +" "+uncText();
   const uf=state.tech==="wind"&&state.uncertainty.length?LS.uncertainty.merge(state.uncertainty,state.timeseriesSha256).merged:null, un=$("uncNote");
-  un.hidden=$("uncClear").hidden=!uf;
+  un.hidden=!uf; $("uncClear").hidden=!uf&&!state.nudgeFactor;
+  $("uncClear").textContent=uf?"Remove uncertainty files"+(state.nudgeFactor?" and WindNudge's factor":""):"Remove WindNudge's speed-to-energy factor";
   if(uf) un.textContent="Uncertainty files: "+uf.files.map(f=>f.tool).join(", ")+". "+uf.notes.join(" ");
   if(!$("json").hidden) $("json").value=JSON.stringify(lastProj,null,2);
   if(!loading) suiteWrite();
@@ -715,11 +716,13 @@ $("csv").addEventListener("click",()=>{
 });
 /* what the project carries besides the losses */
 function uncText(){
-  const m=state.tech==="wind"?LS.uncertainty.merge(state.uncertainty,state.timeseriesSha256).merged:null;
-  if(!m||!(m.terms.length||m.sensitivity)) return "Resource, measurement and extrapolation start at WattOdds' defaults: set them there"+(state.tech==="wind"?", and the wind climate too, because the speed-to-energy factor depends on it.":".");
-  return "It also carries "+m.terms.length+" uncertainty term"+(m.terms.length===1?"":"s")+(m.sensitivity?" and a speed-to-energy factor of "+fmt(m.sensitivity.value,2)+".":". Set the wind climate in WattOdds: the speed-to-energy factor depends on it.")+" WattOdds marks the rest as defaults.";
+  const wind=state.tech==="wind", m=wind&&state.uncertainty.length?LS.uncertainty.merge(state.uncertainty,state.timeseriesSha256).merged:null, f=LS.speedFactor(state);
+  const n=m?m.terms.length:0;
+  const terms=n?"It also carries "+n+" uncertainty term"+(n===1?"":"s")+". WattOdds marks the rest as defaults.":"Resource, measurement and extrapolation start at WattOdds' defaults: set them there.";
+  const factor=!wind?"":f?" Speed-to-energy factor "+fmt(f.value,2)+(f.tool==="WindNudge"?" from WindNudge, for one turbine without wakes.":" from "+f.tool+", for the whole plant."):" Set the wind climate there too: the speed-to-energy factor depends on it.";
+  return terms+factor;
 }
-$("uncClear").addEventListener("click",()=>{state.uncertainty=[];update();const n=$("loadNote");n.className="note";n.textContent="The uncertainty files were removed.";});
+$("uncClear").addEventListener("click",()=>{const t=$("uncClear").textContent;state.uncertainty=[];state.nudgeFactor=null;update();const n=$("loadNote");n.className="note";n.textContent=t.replace("Remove","Removed")+".";});
 function applyLoaded(res){
   const n=$("loadNote");
   if(res.error){n.className="note err";n.textContent=res.error;return;}

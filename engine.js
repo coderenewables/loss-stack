@@ -84,6 +84,7 @@ const LossStack = (() => {
       years: 10,
       items,
       uncertainty: [],        // uncertainty files, as loaded (uncertainty.js)
+      nudgeFactor: null,      // WindNudge's speed-to-energy factor: one turbine, no wakes
       timeseriesSha256: null, // the wind series behind an EnergyWakeCalc summary
     };
   }
@@ -108,6 +109,7 @@ const LossStack = (() => {
     s.storage.enabled = !!b.enabled;
     s.storage.share = clamp(num(b.share, s.storage.share), 0, 100);
     s.years = Math.round(clamp(num(r.years, s.years), 1, 40));
+    s.nudgeFactor = factorOk(r.nudgeFactor) ? r.nudgeFactor : null;
     s.timeseriesSha256 = typeof r.timeseriesSha256 === 'string' && /^[0-9a-f]{64}$/.test(r.timeseriesSha256) ? r.timeseriesSha256 : null;
     const files = Array.isArray(r.uncertainty) ? r.uncertainty : [];
     if (files.length && !U.merge(files, s.timeseriesSha256).error) s.uncertainty = JSON.parse(JSON.stringify(files));
@@ -276,7 +278,7 @@ const LossStack = (() => {
       items[def.id] = o;
     });
     const merged = state.tech === 'wind' && state.uncertainty.length ? U.merge(state.uncertainty, state.timeseriesSha256).merged : null;
-    const unc = merged ? U.toItems(merged) : { items: {}, device: {} }, S = merged && merged.sensitivity;
+    const unc = merged ? U.toItems(merged) : { items: {}, device: {} }, S = speedFactor(state), farm = merged && merged.sensitivity;
     Object.assign(items, unc.items);
     const nTerms = merged ? merged.terms.length : 0;
     const solarComputed = state.tech === 'solar' && state.solar.grossMode === 'irradiation';
@@ -289,8 +291,9 @@ const LossStack = (() => {
         notes: `Plant losses from LossStack (lossstack.coderenewables.com) on ${new Date().toISOString().slice(0, 10)}. `
           + (solarComputed ? 'Gross from DC capacity × plane-of-array irradiation, as WattOdds computes it. '
             : `P50 entered as LossStack's year-1 net before storage: ${r.netNoStore1.toFixed(2)} GWh/yr from ${r.gross.toFixed(2)} GWh/yr gross. `)
-          + (nTerms || S ? `Uncertainty files gave ${nTerms} resource term${nTerms === 1 ? '' : 's'}${S ? ' and the speed-to-energy factor' : ''}; the other resource, measurement and extrapolation items are WattOdds defaults.`
+          + (nTerms || farm ? `Uncertainty files gave ${nTerms} resource term${nTerms === 1 ? '' : 's'}${farm ? ' and the speed-to-energy factor' : ''}; the other resource, measurement and extrapolation items are WattOdds defaults.`
             : 'Resource, measurement and extrapolation items are WattOdds defaults: set them for your site.')
+          + (S && !farm ? ' The speed-to-energy factor is WindNudge\'s, for one turbine without wakes.' : '')
           + (state.tech === 'wind' && !S ? ' The speed-to-energy factor comes from WattOdds\' default wind climate until you set yours.' : '')
           + (state.storage.enabled ? ` Storage: ${state.storage.share} % of energy routed through the battery; set its size under Battery storage.` : ''),
         example: false, updated: new Date().toISOString(),
@@ -302,9 +305,9 @@ const LossStack = (() => {
       items,
       lossstack: { schema: 'lossstack/1', state },
     };
-    if (S) Object.assign(p.energy, { sensMode: 'entered', sens: S.value });
+    if (S) Object.assign(p.energy, { sensMode: 'entered', sens: S.value, sensFrom: S });
     if (Object.keys(unc.device).length) p.devices = [{ type: 'mast', items: unc.device }];
-    if (merged) p.uncertainty = { schema: merged.schema, files: merged.files, sensitivity: S || null, not_estimated: merged.not_estimated, notes: merged.notes };
+    if (merged) p.uncertainty = { schema: merged.schema, files: merged.files, sensitivity: farm || null, not_estimated: merged.not_estimated, notes: merged.notes };
     if (state.tech === 'solar') {
       p.pv = { dcMWp: state.solar.dcMWp, acMW: state.solar.acMW, mount: state.solar.mount, bifacial: state.solar.bifacial, ghi: state.solar.ghi, poaRatio: state.solar.poaRatio };
     }
@@ -330,7 +333,13 @@ const LossStack = (() => {
       s.wind.ratedMW = clamp(rated, 0.1, 30);
       s.wind.grossGWh = g * s.wind.nTurbines;
       s.timeseriesSha256 = null; // no longer EnergyWakeCalc's energy
-      return { state: sanitize(W, s), note: `Gross set from WindNudge: ${g.toFixed(2)} GWh/yr per turbine × ${s.wind.nTurbines} turbines, free-stream with no wakes. Change the turbine count if needed.` };
+      const ratio = o.speed_to_aep_ratio, had = speedFactor(sanitize(W, s));
+      s.nudgeFactor = factorOk(ratio) ? ratio : null;
+      const farm = had && had.tool !== 'WindNudge';
+      const factor = !s.nudgeFactor ? (ratio === undefined ? '' : ' Its speed-to-energy factor is not usable and was left out.')
+        : farm ? ` ${had.tool}'s speed-to-energy factor for the whole plant (${had.value.toFixed(2)}) is kept, not WindNudge's ${ratio.toFixed(2)}.`
+          : ` Its speed-to-energy factor (${ratio.toFixed(2)}, for one turbine without wakes) goes to WattOdds until you load EnergyWakeCalc's.`;
+      return { state: sanitize(W, s), note: `Gross set from WindNudge: ${g.toFixed(2)} GWh/yr per turbine × ${s.wind.nTurbines} turbines, free-stream with no wakes. Change the turbine count if needed.${factor}` };
     }
     if (o.tool === 'EnergyWakeCalc') {
       if (o.schema !== 'energywakecalc.summary/1') return { error: `This EnergyWakeCalc summary is ${o.schema ? `schema ${o.schema}` : 'missing its schema'}; LossStack reads energywakecalc.summary/1.` };
@@ -389,6 +398,15 @@ const LossStack = (() => {
     return { error: 'LossStack reads its own files, WattOdds projects, WindNudge or SolarNudge JSON, EnergyWakeCalc summaries and uncertainty files. This file is none of those.' };
   }
 
+  /* The speed-to-energy factor that goes to WattOdds: the whole plant's from EnergyWakeCalc, else WindNudge's for one turbine */
+  const factorOk = v => typeof v === 'number' && v >= 0.1 && v <= 5;
+  function speedFactor(state) {
+    if (state.tech !== 'wind') return null;
+    const m = state.uncertainty.length ? U.merge(state.uncertainty, state.timeseriesSha256).merged : null, s = m && m.sensitivity;
+    if (s) return { value: s.value, tool: s.tool, version: s.version, stage: s.stage };
+    return state.nudgeFactor ? { value: state.nudgeFactor, tool: 'WindNudge', stage: 'one_turbine' } : null;
+  }
+
   /* One more uncertainty file on top of those loaded. A file for data already covered replaces the old one. */
   function addUncertainty(W, base, file) {
     if (base.tech !== 'wind') return { error: 'Uncertainty files are for wind plants. Switch to wind first.' };
@@ -406,6 +424,6 @@ const LossStack = (() => {
     return { state: s, note: `Loaded uncertainty from ${file.producer.tool}: ${parts.join('; ')}. It goes to WattOdds with the project; the results here are losses only.${m.merged.notes.length ? ' ' + m.merged.notes.join(' ') : ''}` };
   }
 
-  return { Z, PLEVELS, ORDER, RULES, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, uncertainty: U, defById, itemsFor };
+  return { Z, PLEVELS, ORDER, RULES, clipL, num, clamp, defaultState, sanitize, evalItem, describe, compute, cascade, grossOf, capacityOf, pvalues, toWattOdds, fromJson, speedFactor, uncertainty: U, defById, itemsFor };
 })();
 if (typeof module !== 'undefined') module.exports = LossStack;
