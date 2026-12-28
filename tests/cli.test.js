@@ -44,7 +44,7 @@ try {
   const unc = ['gokaatru-mast-1', 'gokaatru-mast-2', 'windwhisper', 'energywakecalc'].map(f => path.join(__dirname, 'fixtures', `uncertainty-${f}.json`));
   r = run(summary, ...unc.flatMap(f => ['--uncertainty', f]), '--out', 'r4.json', '--wattodds', 'w4.json');
   const u = json('r4.json');
-  ok(r.status === 0 && u.uncertainty.terms.length === 8 && u.uncertainty.sensitivity.value === 1.45 && u.inputs.uncertainty.length === 4, `uncertainty: ${r.stderr}`);
+  ok(r.status === 0 && u.uncertainty.terms.length === 8 && u.uncertainty.sensitivity.value === 1.45 && u.speedToEnergy.tool === 'EnergyWakeCalc' && u.inputs.uncertainty.length === 4, `uncertainty: ${r.stderr}`);
   run(summary, '--out', 'r5.json');
   ok(u.average.sigma === json('r5.json').average.sigma && u.year1.netGWh === json('r5.json').year1.netGWh, 'losses are computed as before');
   ok(json('w4.json').energy.sens === 1.45, 'the project has the factor');

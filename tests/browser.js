@@ -216,7 +216,7 @@ let checks = 0; const ok = (c, m) => { checks++; assert.ok(c, m); };
     const f = x => path.join(__dirname, 'fixtures', x), loadNote = () => text(q, '#loadNote');
     await q.setInputFiles('#file', ['energywakecalc-1.0.0.summary.json', 'uncertainty-gokaatru-mast-1.json', 'uncertainty-gokaatru-mast-2.json', 'uncertainty-windwhisper.json', 'uncertainty-energywakecalc.json'].map(f));
     await q.waitForFunction(() => !document.querySelector('#uncNote').hidden);
-    ok(/8 uncertainty terms and a speed-to-energy factor of 1\.45/.test(await text(q, '#woNote')), 'the project note says what it carries: ' + await text(q, '#woNote'));
+    ok(/8 uncertainty terms.*Speed-to-energy factor 1\.45 from EnergyWakeCalc, for the whole plant/.test(await text(q, '#woNote')), 'the project note says what it carries: ' + await text(q, '#woNote'));
     ok(/gokaatru, gokaatru, WindWhisper, EnergyWakeCalc/.test(await text(q, '#uncNote')), 'files are named');
     const net = await text(q, '#kNet');
     const bad = JSON.parse(require('fs').readFileSync(f('uncertainty-windwhisper.json'), 'utf8')); bad.terms[0].value = -1;

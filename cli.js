@@ -79,6 +79,7 @@ function results(state, inputs, notes) {
     pLevelsNote: 'Losses alone, as if the gross energy were known exactly. Not bankable P-values: resource uncertainty is added in WattOdds.',
     year1: period(1, r.net1, r.netNoStore1, r.lossPct1, r.sigma1, r.pv1, r.steps1),
     average: period(r.N, r.netN, r.netNoStoreN, r.lossPctN, r.sigmaN, r.pvN, r.stepsN),
+    speedToEnergy: LS.speedFactor(state),
     uncertainty: state.uncertainty.length ? LS.uncertainty.merge(state.uncertainty, state.timeseriesSha256).merged : null,
     defaultItems: r.steps1.filter(x => isDefault(D[x.id], state.items[x.id], state.tech)).map(x => x.id),
     state,

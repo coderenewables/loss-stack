@@ -25,13 +25,13 @@ EnergyWakeCalc  ──summary.json──▶
 
 | From | What LossStack reads |
 | --- | --- |
-| WindNudge JSON | Gross AEP per turbine (free-stream, before losses) × number of turbines, and the rated power. |
+| WindNudge JSON | Gross AEP per turbine (free-stream, before losses) × number of turbines, the rated power, and the speed-to-energy factor (one turbine, no wakes) unless EnergyWakeCalc's `uncertainty.json` gives the whole plant's. |
 | SolarNudge JSON | DC and AC capacity, GHI and plane-of-array irradiation, clipping loss from the time series (σ 25 % of the loss for sub-hourly data, 50 % for hourly, as in WattOdds) and soiling. |
 | EnergyWakeCalc `summary.json` | Gross AEP of the plant, number of turbines and rated power (capacity / turbines, so a mixed fleet keeps its capacity), and each wind item it modelled from its hourly time series (internal, neighbouring and future wakes, blockage, high-wind hysteresis, ambient temperature, electrical, availability, and load, grid and environmental curtailment) as your own value: L and σ from the equal-weight mean of three PyWake wake models, and year-to-year variability for grid curtailment and availability where the file gives it. Where it doesn't, the variability is 0 and the import message says so. Items it did not model are left as they were. |
 | Uncertainty files | Resource uncertainty from gokaatru, WindWhisper and EnergyWakeCalc, checked, merged and passed on to WattOdds. See [docs/uncertainty-files.md](docs/uncertainty-files.md). |
 | WattOdds project | Every loss item and how it was set. Gross energy is set in LossStack. |
 
-**To WattOdds:** *Download WattOdds project*, then *Import project file* in WattOdds. Each loss item keeps its value and its mode (described, generic, your own value or excluded), so WattOdds' evidence tiers carry over. For solar with gross from irradiation, WattOdds computes the same gross; otherwise the project carries LossStack's year-1 net as an entered P50. Resource, measurement and extrapolation start at WattOdds' defaults, unless uncertainty files gave them. Without a speed-to-energy factor from EnergyWakeCalc, set the wind climate in WattOdds: P90 depends on it.
+**To WattOdds:** *Download WattOdds project*, then *Import project file* in WattOdds. Each loss item keeps its value and its mode (described, generic, your own value or excluded), so WattOdds' evidence tiers carry over. For solar with gross from irradiation, WattOdds computes the same gross; otherwise the project carries LossStack's year-1 net as an entered P50. Resource, measurement and extrapolation start at WattOdds' defaults, unless uncertainty files gave them. Without a speed-to-energy factor from EnergyWakeCalc or WindNudge, set the wind climate in WattOdds: P90 depends on it.
 
 ## Method
 
